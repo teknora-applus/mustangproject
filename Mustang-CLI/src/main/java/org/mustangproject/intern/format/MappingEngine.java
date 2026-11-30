@@ -96,14 +96,7 @@ public final class MappingEngine {
     public static String pruefeKompilierung(String mappingDatei) {
         List<String> fehler = new ArrayList<>();
         try {
-            XsltCompiler c = PROCESSOR.newXsltCompiler();
-            c.setErrorReporter(e -> {
-                if (!e.isWarning()) {
-                    int zeile = e.getLocation() == null ? -1 : e.getLocation().getLineNumber();
-                    fehler.add((zeile > 0 ? "Zeile " + zeile + ": " : "") + e.getMessage());
-                }
-            });
-            c.compile(new StreamSource(new File(mappingDatei)));
+            compilerMitFehlerliste(fehler).compile(new StreamSource(new File(mappingDatei)));
             return null;
         } catch (SaxonApiException ex) {
             if (fehler.isEmpty()) {
@@ -111,6 +104,18 @@ public final class MappingEngine {
             }
             return String.join(System.lineSeparator(), fehler);
         }
+    }
+
+    /** Compiler, der Uebersetzungsfehler mit Zeilennummer ("Zeile 12: ...") in {@code fehler} sammelt. */
+    private static XsltCompiler compilerMitFehlerliste(List<String> fehler) {
+        XsltCompiler c = PROCESSOR.newXsltCompiler();
+        c.setErrorReporter(e -> {
+            if (!e.isWarning()) {
+                int zeile = e.getLocation() == null ? -1 : e.getLocation().getLineNumber();
+                fehler.add((zeile > 0 ? "Zeile " + zeile + ": " : "") + e.getMessage());
+            }
+        });
+        return c;
     }
 
     /**
@@ -167,10 +172,12 @@ public final class MappingEngine {
         }
         XsltExecutable exe = CACHE.get(schluessel);
         if (exe == null) {
+            List<String> fehler = new ArrayList<>();
             try {
-                exe = PROCESSOR.newXsltCompiler().compile(quelle);
+                exe = compilerMitFehlerliste(fehler).compile(quelle);
             } catch (SaxonApiException ex) {
-                throw new Exception("Mapping " + anzeigeName(mapping, standardName) + " ist fehlerhaft: " + ex.getMessage(), ex);
+                throw new Exception("Mapping " + anzeigeName(mapping, standardName) + " ist fehlerhaft: "
+                        + (fehler.isEmpty() ? ex.getMessage() : String.join("; ", fehler)), ex);
             } finally {
                 if (quelle instanceof StreamSource && ((StreamSource) quelle).getInputStream() != null) {
                     InputStream in = ((StreamSource) quelle).getInputStream();

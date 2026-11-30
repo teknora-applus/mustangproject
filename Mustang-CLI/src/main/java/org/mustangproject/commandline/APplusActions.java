@@ -17,6 +17,10 @@ import org.mustangproject.applus.APplusInterface;
 import org.mustangproject.validator.ZUGFeRDValidator;
 public class APplusActions {
 
+	/** Praefix des Ergebnisses von MAPPING_ANWENDEN, wenn die Stufe fehlschlaegt (danach folgt die Meldung). */
+	public static final String MAPPING_FEHLER = "#MAPPING-FEHLER#";
+
+
 
     /**
      * Parses an argument value from the command line.
@@ -345,9 +349,20 @@ public class APplusActions {
 	 * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Pflegeoberflaeche (Testlauf): fuehrt EINE Mapping-Stufe allein aus.
 	 * {@code --stufe AUSGANG1|AUSGANG2|EINGANG1 --input-file <eingabe>} und die Konvertierungsschluessel;
 	 * das Mapping waehlt der Schluessel der Stufe (MAPPING1/MAPPING2/EMAPPING1, fehlt = Standard).
-	 * Eingabe EINGANG1: E-Rechnung (PDF oder XML), sonst XML. Ergebnis: Ausgabe des Mappings.
+	 * Eingabe EINGANG1: E-Rechnung (PDF oder XML), sonst XML. Ergebnis: Ausgabe des Mappings (Zwischenformat
+	 * ueber InternXmlCodec normalisiert wie im Produktivweg), bei einem Fehler {@link #MAPPING_FEHLER} + Meldung.
 	 */
 	public static String handleMappingAnwenden(String[] args) throws Exception {
+	    // Der Aufrufer (Wrapper) sieht stderr nicht: Fehler kommen als Ergebnis mit festem Praefix zurueck.
+	    try {
+	        return mappingAnwenden(args);
+	    } catch (Throwable ex) {
+	        String m = ex.getMessage();
+	        return MAPPING_FEHLER + (m == null || m.isEmpty() ? ex.toString() : m);
+	    }
+	}
+
+	private static String mappingAnwenden(String[] args) throws Exception {
 	    String stufe = getArgValue(args, "--stufe");
 	    String datei = getArgValue(args, "--input-file");
 	    if (datei == null) {
