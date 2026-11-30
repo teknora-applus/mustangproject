@@ -437,7 +437,7 @@ public class ZUGFeRD2PullProvider implements IXMLProvider {
 			if (getProfile() != Profiles.getByName("Minimum") && getProfile() != Profiles.getByName("BasicWL")) {
 				xml.append("<ram:IncludedSupplyChainTradeLineItem>" +
 					"<ram:AssociatedDocumentLineDocument>"
-					+ "<ram:LineID>" + lineIDStr + "</ram:LineID>");
+					+ "<ram:LineID>" + XMLTools.encodeXML(lineIDStr) + "</ram:LineID>"); // CUSTOM:AMC/MEB:30.11.2026: Positionsnummer (USERPOS) maskieren
 				if (getProfile() == Profiles.getByName("Extended")) {
 					if (currentItem.getParentLineID() != null) {
 						xml.append("<ram:ParentLineID>" + XMLTools.encodeXML(currentItem.getParentLineID()) + "</ram:ParentLineID>");
@@ -1300,7 +1300,7 @@ public class ZUGFeRD2PullProvider implements IXMLProvider {
 			}
 
 			if (pt.getDescription() != null) {
-				paymentTermsXml += "<ram:Description>" + pt.getDescription() + "</ram:Description>";
+				paymentTermsXml += "<ram:Description>" + XMLTools.encodeXML(pt.getDescription()) + "</ram:Description>"; // CUSTOM:AMC/MEB:30.11.2026: Text maskieren (& / < im Zahlungsbedingungstext brach die Erzeugung ab)
 			}
 
 			if (dueDate != null) {
