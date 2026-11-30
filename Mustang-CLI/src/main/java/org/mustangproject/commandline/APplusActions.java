@@ -175,6 +175,29 @@ public class APplusActions {
 	        if (xmlDirekt.startsWith("ABBRUCH")) {
 	            out.append("  HINWEIS Erzeugung bricht ab (auch V2): ").append(xmlDirekt).append(nl);
 	        }
+	        // Schritt 2 per Mapping (---MAPPING2 datei|DEFAULT): Zwischenformat -> CII gegen den Java-Weg
+	        if (conversionKeys.containsKey("MAPPING2")) {
+	            String xmlMapping2;
+	            try {
+	                xmlMapping2 = org.mustangproject.applus.APplusInterface.mappeAusgang2(v3, conversionKeys);
+	            } catch (Exception ex) {
+	                xmlMapping2 = "ABBRUCH: " + ex.getMessage();
+	            }
+	            if (xmlDirekt.startsWith("ABBRUCH") || xmlMapping2.startsWith("ABBRUCH")) {
+	                boolean beide = xmlDirekt.startsWith("ABBRUCH") && xmlMapping2.startsWith("ABBRUCH");
+	                out.append(beide ? "OK Mapping2 Abbruch beidseitig " : "FEHLER Mapping2 ").append(datei).append(nl);
+	                if (!beide) {
+	                    out.append("  Java: ").append(xmlDirekt.startsWith("ABBRUCH") ? xmlDirekt : "erzeugt")
+	                       .append(" / Mapping: ").append(xmlMapping2.startsWith("ABBRUCH") ? xmlMapping2 : "erzeugt").append(nl);
+	                }
+	            } else {
+	                java.util.List<String> d2 = org.mustangproject.intern.format.XmlVergleich.vergleiche(xmlDirekt, xmlMapping2, 15);
+	                out.append(d2.isEmpty() ? "OK Mapping2 " : "FEHLER Mapping2 ").append(datei).append(nl);
+	                for (String d : d2) {
+	                    out.append("  ").append(d).append(nl);
+	                }
+	            }
+	        }
 	        // Schritt 1 per Mapping (---MAPPING1 datei|DEFAULT) gegen den bisherigen Java-Code
 	        if (conversionKeys.containsKey("MAPPING1")) {
 	            org.mustangproject.intern.model.InternInvoice perMapping;

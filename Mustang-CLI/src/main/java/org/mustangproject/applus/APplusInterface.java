@@ -82,6 +82,15 @@ public class APplusInterface {
         return org.mustangproject.intern.format.InternXmlCodec.read(mappeAusgang1Xml(rechnungDetails, conversionKeys));
     }
 
+    /**
+     * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Ausgang Schritt 2 per Mapping: Zwischenformat V3 -> CII.
+     * Mapping aus ---MAPPING2 (Datei oder DEFAULT).
+     */
+    public static String mappeAusgang2(String zwischenformatXml, Map<String, String> conversionKeys) throws Exception {
+        return new org.mustangproject.intern.format.MappingEngine().transformiere(conversionKeys.get("MAPPING2"),
+                org.mustangproject.intern.format.MappingEngine.AUSGANG_2, zwischenformatXml, conversionKeys);
+    }
+
     public static String generateSimpleInvoice(File file, String outputFormat, String tempOutputFile) throws Exception {
     	//CUSTOM:AMC/MEB:06.11.2026: Rechenabweichung meldet die Validierung, kein Abbruch beim Einlesen
     	ZUGFeRDInvoiceImporter zii = new ZUGFeRDInvoiceImporter();
