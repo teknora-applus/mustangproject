@@ -41,8 +41,15 @@ public class APplusInterface {
             String tempOutputFile) throws Exception {
         
         // 1. XML-Daten in InternInvoice umwandeln
-        InvoiceInputWorker xmlWorker = new XMLInvoiceWorkerImpl();
-        InternInvoice internInvoice = xmlWorker.processInput(rechnungDetails, conversionKeys);
+        // CUSTOM:AMC/MEB:30.11.2026:V3.0 - mit ---MAPPING1 (Datei oder DEFAULT) ueber das pflegbare
+        // Mapping, sonst wie bisher fest im Java-Code (V2-Verhalten unveraendert).
+        InternInvoice internInvoice;
+        if (conversionKeys != null && conversionKeys.containsKey("MAPPING1")) {
+            internInvoice = mappeAusgang1(rechnungDetails, conversionKeys);
+        } else {
+            InvoiceInputWorker xmlWorker = new XMLInvoiceWorkerImpl();
+            internInvoice = xmlWorker.processInput(rechnungDetails, conversionKeys);
+        }
         
         // Optional: Für Debugging-Zwecke XML ausgeben
         if (tempOutputFile != null) {
@@ -61,6 +68,18 @@ public class APplusInterface {
         
         // 3. XML zurückgeben
         return processor.getInvoiceXML();
+    }
+
+    /**
+     * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Ausgang Schritt 1 per Mapping: APplus-Rechnungsdaten -> Zwischenformat V3.
+     */
+    public static String mappeAusgang1Xml(String rechnungDetails, Map<String, String> conversionKeys) throws Exception {
+        return new org.mustangproject.intern.format.MappingEngine().transformiere(conversionKeys.get("MAPPING1"),
+                org.mustangproject.intern.format.MappingEngine.AUSGANG_1, rechnungDetails, conversionKeys);
+    }
+
+    public static InternInvoice mappeAusgang1(String rechnungDetails, Map<String, String> conversionKeys) throws Exception {
+        return org.mustangproject.intern.format.InternXmlCodec.read(mappeAusgang1Xml(rechnungDetails, conversionKeys));
     }
 
     public static String generateSimpleInvoice(File file, String outputFormat, String tempOutputFile) throws Exception {

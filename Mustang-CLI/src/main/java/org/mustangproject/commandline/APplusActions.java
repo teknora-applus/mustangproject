@@ -141,8 +141,23 @@ public class APplusActions {
 	        }
 	        String datei = args[i + 1];
 	        String content = new String(java.nio.file.Files.readAllBytes(new File(datei).toPath()), "UTF-8");
-	        org.mustangproject.intern.model.InternInvoice direkt =
-	                new org.mustangproject.intern.worker.XMLInvoiceWorkerImpl().processInput(content, conversionKeys);
+	        org.mustangproject.intern.model.InternInvoice direkt;
+	        try {
+	            direkt = new org.mustangproject.intern.worker.XMLInvoiceWorkerImpl().processInput(content, conversionKeys);
+	        } catch (Exception ex) {
+	            // Der bisherige Weg bricht ab - dann muss auch das Mapping abbrechen
+	            boolean mappingBrichtAuch = false;
+	            if (conversionKeys.containsKey("MAPPING1")) {
+	                try {
+	                    org.mustangproject.applus.APplusInterface.mappeAusgang1(content, conversionKeys);
+	                } catch (Exception ex2) {
+	                    mappingBrichtAuch = true;
+	                }
+	            }
+	            out.append(mappingBrichtAuch ? "OK Abbruch beidseitig " : "FEHLER Java bricht ab ").append(datei)
+	               .append(": ").append(ex).append(nl);
+	            continue;
+	        }
 	        String v3 = org.mustangproject.intern.format.InternXmlCodec.write(direkt);
 	        org.mustangproject.intern.model.InternInvoice zurueck = org.mustangproject.intern.format.InternXmlCodec.read(v3);
 	        java.util.List<String> diff = org.mustangproject.intern.format.InternDiff.diff(direkt, zurueck);
@@ -157,15 +172,47 @@ public class APplusActions {
 	        if (!xmlDirekt.equals(xmlV3)) {
 	            out.append("  E-Rechnung-XML weicht ab").append(nl);
 	        }
+	        if (xmlDirekt.startsWith("ABBRUCH")) {
+	            out.append("  HINWEIS Erzeugung bricht ab (auch V2): ").append(xmlDirekt).append(nl);
+	        }
+	        // Schritt 1 per Mapping (---MAPPING1 datei|DEFAULT) gegen den bisherigen Java-Code
+	        if (conversionKeys.containsKey("MAPPING1")) {
+	            org.mustangproject.intern.model.InternInvoice perMapping;
+	            try {
+	                perMapping = org.mustangproject.applus.APplusInterface.mappeAusgang1(content, conversionKeys);
+	            } catch (Exception ex) {
+	                out.append("FEHLER Mapping1 ").append(datei).append(": ").append(ex.getMessage()).append(nl);
+	                continue;
+	            }
+	            java.util.List<String> d1 = org.mustangproject.intern.format.InternDiff.diff(direkt, perMapping);
+	            String xmlMapping = erzeuge(perMapping, conversionKeys);
+	            boolean gleich1 = d1.isEmpty() && xmlDirekt.equals(xmlMapping);
+	            out.append(gleich1 ? "OK Mapping1 " : "FEHLER Mapping1 ").append(datei).append(nl);
+	            for (String d : d1) {
+	                out.append("  ").append(d).append(nl);
+	            }
+	            if (!xmlDirekt.equals(xmlMapping)) {
+	                out.append("  E-Rechnung-XML weicht ab (Mapping1)").append(nl);
+	            }
+	        }
 	    }
 	    return out.toString();
 	}
 
-	private static String erzeuge(org.mustangproject.intern.model.InternInvoice inv, Map<String, String> keys) throws Exception {
-	    org.mustangproject.intern.conversion.OutboundInvoiceProcessor p =
-	            new org.mustangproject.intern.conversion.InternToMustangProcessor(inv, keys);
-	    p.process();
-	    return p.getInvoiceXML();
+	/** Erzeugt die E-Rechnung; ein Abbruch wird als Text "ABBRUCH: ..." geliefert (gleicher Abbruch = gleiches Ergebnis). */
+	private static String erzeuge(org.mustangproject.intern.model.InternInvoice inv, Map<String, String> keys) {
+	    try {
+	        org.mustangproject.intern.conversion.OutboundInvoiceProcessor p =
+	                new org.mustangproject.intern.conversion.InternToMustangProcessor(inv, keys);
+	        p.process();
+	        return p.getInvoiceXML();
+	    } catch (Throwable ex) {
+	        Throwable t = ex;
+	        while (t.getCause() != null) {
+	            t = t.getCause();
+	        }
+	        return "ABBRUCH: " + t;
+	    }
 	}
 
 	private static Map<String, String> conversionKeys(String[] args) {
