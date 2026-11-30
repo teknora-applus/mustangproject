@@ -223,6 +223,71 @@ public class APplusActions {
 	}
 
 	/** Erzeugt die E-Rechnung; ein Abbruch wird als Text "ABBRUCH: ..." geliefert (gleicher Abbruch = gleiches Ergebnis). */
+	/**
+	 * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Selbstpruefung Eingang Schritt 1.
+	 * Je --input-file (XML oder PDF mit E-Rechnung): Mustang-Import + Java-Umsetzung gegen das Mapping
+	 * (---EMAPPING1 datei|DEFAULT, ohne Angabe DEFAULT). Verglichen werden das Objekt und das einfache XML.
+	 */
+	public static String handlePruefeEingang(String[] args) throws Exception {
+	    Map<String, String> keys = conversionKeys(args);
+	    if (!keys.containsKey("EMAPPING1")) {
+	        keys.put("EMAPPING1", "DEFAULT");
+	    }
+	    StringBuilder out = new StringBuilder();
+	    final String nl = System.lineSeparator();
+	    for (int i = 0; i < args.length - 1; i++) {
+	        if (!args[i].equalsIgnoreCase("--input-file")) {
+	            continue;
+	        }
+	        String datei = args[i + 1];
+	        org.mustangproject.intern.model.InternInvoice ref = null;
+	        String xml = null;
+	        String javaFehler = null;
+	        try {
+	            org.mustangproject.ZUGFeRD.ZUGFeRDInvoiceImporter zii = new org.mustangproject.ZUGFeRD.ZUGFeRDInvoiceImporter();
+	            zii.doIgnoreCalculationErrors();
+	            zii.setPDFFilename(new File(datei).getAbsolutePath());
+	            xml = zii.getMeta();
+	            org.mustangproject.intern.conversion.InboundInvoiceProcessor p =
+	                    org.mustangproject.intern.conversion.InboundInvoiceProcessor.createProcessor(zii.extractInvoice(), null);
+	            p.process();
+	            ref = p.getInternInvoice();
+	        } catch (Throwable ex) {
+	            javaFehler = String.valueOf(ex);
+	        }
+	        org.mustangproject.intern.model.InternInvoice mapping = null;
+	        String mapFehler = null;
+	        try {
+	            if (xml == null) {
+	                throw new Exception("keine E-Rechnungsdaten");
+	            }
+	            mapping = APplusInterface.mappeEingang1(xml, keys);
+	        } catch (Throwable ex) {
+	            mapFehler = String.valueOf(ex);
+	        }
+	        if (javaFehler != null || mapFehler != null) {
+	            boolean beide = javaFehler != null && mapFehler != null;
+	            out.append(beide ? "OK Eingang Abbruch beidseitig " : "FEHLER Eingang ").append(datei).append(nl);
+	            out.append("  Java: ").append(javaFehler == null ? "erzeugt" : javaFehler)
+	               .append(" / Mapping: ").append(mapFehler == null ? "erzeugt" : mapFehler).append(nl);
+	            continue;
+	        }
+	        java.util.List<String> d = org.mustangproject.intern.format.InternDiff.diff(ref, mapping);
+	        String xa = ref.export(org.mustangproject.intern.export.ExportFormat.XML);
+	        String xb = mapping.export(org.mustangproject.intern.export.ExportFormat.XML);
+	        boolean gleich = d.isEmpty() && xa.equals(xb);
+	        out.append(gleich ? "OK Eingang " : "FEHLER Eingang ").append(datei)
+	           .append(" (Positionen ").append(ref.getItems() == null ? 0 : ref.getItems().size()).append(")").append(nl);
+	        for (String z : d) {
+	            out.append("  ").append(z).append(nl);
+	        }
+	        if (d.isEmpty() && !xa.equals(xb)) {
+	            out.append("  einfaches XML weicht ab").append(nl);
+	        }
+	    }
+	    return out.toString();
+	}
+
 	private static String erzeuge(org.mustangproject.intern.model.InternInvoice inv, Map<String, String> keys) {
 	    try {
 	        org.mustangproject.intern.conversion.OutboundInvoiceProcessor p =
@@ -281,7 +346,7 @@ public class APplusActions {
 
 	    File inputFile = new File(inputFileContent);
 
-	    result = APplusInterface.generateSimpleInvoice(inputFile, outputFormat, tempFilePath);
+	    result = APplusInterface.generateSimpleInvoice(inputFile, outputFormat, tempFilePath, conversionKeys(args));
 
 	    return result;
 	}

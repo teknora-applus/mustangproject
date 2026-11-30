@@ -405,6 +405,9 @@ public class Main {
 	                case "PRUEFE_ZWISCHENFORMAT": // CUSTOM:AMC/MEB:30.11.2026:V3.0
 	                	returnString = APplusActions.handlePruefeZwischenformat(args);
 	                	break;
+	                case "PRUEFE_EINGANG": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handlePruefeEingang(args);
+	                	break;
 	                case "VALIDATE":
 	                	returnString = APplusActions.handleValidate(args);
 	                	break;
