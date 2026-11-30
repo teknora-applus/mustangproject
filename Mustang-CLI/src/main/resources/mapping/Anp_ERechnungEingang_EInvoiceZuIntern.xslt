@@ -77,6 +77,15 @@
     <xsl:sequence select="$s"/>
   </xsl:function>
 
+  <!-- Pflichtzahl pruefen (Abbruch wie new BigDecimal in Java). Als Template, damit die Pruefung sicher ausgefuehrt wird. -->
+  <xsl:template name="zahlPflicht">
+    <xsl:param name="s" as="xs:string?"/>
+    <xsl:param name="was" as="xs:string"/>
+    <xsl:if test="not(f:istZahl($s))">
+      <xsl:message terminate="yes">Ungueltige Zahl in <xsl:value-of select="$was"/>: '<xsl:value-of select="$s"/>'</xsl:message>
+    </xsl:if>
+  </xsl:template>
+
   <!-- NodeMap.getAsBigDecimal: getrimmt, ungueltig = nicht vorhanden -->
   <xsl:function name="f:bdOpt" as="xs:string?">
     <xsl:param name="n" as="node()?"/>
@@ -447,27 +456,27 @@
         f:ueberall(('TotalPrepaidAmount', 'PrepaidAmount'))[1],
         (f:k(f:ueberall('SpecifiedTradeSettlementHeaderMonetarySummation'), 'DuePayableAmount') | f:k(f:ueberall('LegalMonetaryTotal'), 'PayableAmount'))[1])"/>
     <xsl:for-each select="$summen">
-      <xsl:sequence select="f:zahl(f:tn(.), local-name(.))[0]"/>
+      <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="f:tn(.)"/><xsl:with-param name="was" select="local-name(.)"/></xsl:call-template>
     </xsl:for-each>
     <!-- Durchlauf 1 (nur CII): Positionssumme und Steuersumme -->
     <xsl:if test="exists(f:ueberall(('ExchangedDocumentContext', 'SpecifiedExchangedDocumentContext')))">
       <xsl:for-each select="f:k(f:ueberall('SpecifiedTradeSettlementHeaderMonetarySummation'), 'LineTotalAmount')[1]">
-        <xsl:sequence select="f:zahl(f:tn(.), 'LineTotalAmount')[0]"/>
+        <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="f:tn(.)"/><xsl:with-param name="was" select="'LineTotalAmount'"/></xsl:call-template>
       </xsl:for-each>
       <xsl:variable name="st" select="f:k(f:ueberall('SpecifiedTradeSettlementHeaderMonetarySummation'), 'TaxTotalAmount') | f:k(f:ueberall('TaxTotal'), 'TaxAmount')"/>
       <xsl:for-each select="$st">
         <xsl:variable name="cid" select="f:tn(@currencyID)"/>
         <xsl:if test="(exists($cid) and (lower-case($waehrung) = lower-case($cid) or lower-case($steuerWaehrung) = lower-case($cid))) or count($st) = 1">
-          <xsl:sequence select="f:zahl(f:tn(.), 'TaxTotalAmount')[0]"/>
+          <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="f:tn(.)"/><xsl:with-param name="was" select="'TaxTotalAmount'"/></xsl:call-template>
         </xsl:if>
       </xsl:for-each>
     </xsl:if>
     <xsl:for-each select="f:k(f:k(f:ueberall('ApplicableHeaderTradeSettlement'), 'TaxApplicableTradeCurrencyExchange')[1], 'ConversionRate')">
-      <xsl:sequence select="f:zahl(f:tn(.), 'ConversionRate')[0]"/>
+      <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="f:tn(.)"/><xsl:with-param name="was" select="'ConversionRate'"/></xsl:call-template>
     </xsl:for-each>
     <xsl:variable name="rundung" select="string((f:k(f:ueberall('SpecifiedTradeSettlementHeaderMonetarySummation'), 'RoundingAmount') | f:k(f:ueberall('LegalMonetaryTotal'), 'PayableRoundingAmount'))[1])"/>
     <xsl:if test="$rundung != ''">
-      <xsl:sequence select="f:zahl(f:trim($rundung), 'RoundingAmount')[0]"/>
+      <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="f:trim($rundung)"/><xsl:with-param name="was" select="'RoundingAmount'"/></xsl:call-template>
     </xsl:if>
     <!-- AdditionalReferencedDocument: Typ 50/130/916 wird je der erste gesucht; ein ungueltiger Eintrag davor bricht ab -->
     <xsl:for-each select="$agreements">
@@ -492,17 +501,21 @@
     <xsl:if test="exists($zeilen)">
       <!-- Nachlaesse/Zuschlaege auf Belegebene -->
       <xsl:for-each select="f:k(f:ueberall('ApplicableHeaderTradeSettlement'), 'SpecifiedTradeAllowanceCharge') | f:k($wurzel[$ubl], 'AllowanceCharge')">
+        <!-- TransactionCalculator: weder Betrag noch Prozent = "percent must be set" -->
+        <xsl:if test="empty(f:k(., ('ActualAmount', 'Amount', 'CalculationPercent', 'MultiplierFactorNumeric')))">
+          <xsl:message terminate="yes">percent must be set (Belegebene)</xsl:message>
+        </xsl:if>
         <xsl:for-each select="f:k(., ('ActualAmount', 'Amount'))[last()], f:k(., ('BasisAmount', 'BaseAmount'))[last()], f:k(., ('CalculationPercent', 'MultiplierFactorNumeric'))[last()],
             f:k(f:k(., ('CategoryTradeTax', 'TaxCategory'))[last()], ('RateApplicablePercent', 'ApplicablePercent', 'Percent'))[last()]">
-          <xsl:sequence select="f:zahl(f:tn(.), local-name(.))[0]"/>
+          <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="f:tn(.)"/><xsl:with-param name="was" select="local-name(.)"/></xsl:call-template>
         </xsl:for-each>
       </xsl:for-each>
       <xsl:for-each select="f:k(f:ueberall('ApplicableHeaderTradeSettlement'), 'SpecifiedLogisticsServiceCharge')">
         <xsl:variable name="betrag" select="f:k(., 'AppliedAmount')[last()]"/>
         <xsl:if test="exists($betrag)">
-          <xsl:sequence select="f:zahl(f:tn($betrag), 'AppliedAmount')[0]"/>
+          <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="f:tn($betrag)"/><xsl:with-param name="was" select="'AppliedAmount'"/></xsl:call-template>
           <xsl:for-each select="f:k(f:k(., 'AppliedTradeTax')[last()], 'RateApplicablePercent')[last()]">
-            <xsl:sequence select="f:zahl(f:tn(.), 'RateApplicablePercent')[0]"/>
+            <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="f:tn(.)"/><xsl:with-param name="was" select="'RateApplicablePercent'"/></xsl:call-template>
           </xsl:for-each>
         </xsl:if>
       </xsl:for-each>
@@ -522,7 +535,7 @@
           </xsl:for-each>
         </xsl:variable>
         <xsl:for-each select="f:k(., 'CalculationPercent')">
-          <xsl:sequence select="f:zahl(f:tn(.), 'CalculationPercent')[0]"/>
+          <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="f:tn(.)"/><xsl:with-param name="was" select="'CalculationPercent'"/></xsl:call-template>
         </xsl:for-each>
         <xsl:if test="empty($tage)">
           <xsl:for-each select="f:k(f:k(.., 'DueDateDateTime'), 'DateTimeString')">
@@ -599,6 +612,7 @@
     <xsl:param name="z" as="element()"/>
     <!-- Produkt -->
     <xsl:variable name="prodKnoten" select="if ($ubl) then f:km($z, 'Item') else f:k($z, 'SpecifiedTradeProduct')[1]"/>
+    <!-- UBL: ohne Item bricht Java bei Menge oder Preisnachlass ab -->
     <xsl:variable name="hatProdukt" select="not($ubl) or exists($prodKnoten)"/>
     <!-- Preis -->
     <xsl:variable name="preisInfo" as="xs:string*">
@@ -615,7 +629,7 @@
               <xsl:message terminate="yes">Preisnachlass ohne Item</xsl:message>
             </xsl:if>
             <xsl:for-each select="f:k($ac, ('MultiplierFactorNumeric', 'BaseAmount'))[1]">
-              <xsl:sequence select="f:zahl(string(.), local-name(.))[0]"/>
+              <xsl:call-template name="zahlPflicht"><xsl:with-param name="s" select="string(.)"/><xsl:with-param name="was" select="local-name(.)"/></xsl:call-template>
             </xsl:for-each>
           </xsl:if>
           <xsl:sequence select="(($netto, '0')[1], string(exists($netto)), ($basis, '')[1], if (exists($ci) and exists($akt)) then (if (lower-case(string($ci)) = 'true') then 'C' else 'A', $akt) else ())"/>
@@ -678,53 +692,48 @@
             <xsl:value-of select="f:bd(sum(for $b in $beitraege return f:wert($b)), max((0, for $b in $beitraege return f:skala($b))))"/>
           </discountAmount>
         </xsl:if>
-        <xsl:if test="$hatProdukt">
-          <xsl:variable name="satz" select="if ($ubl) then f:bdOpt(f:k(f:km($prodKnoten, 'ClassifiedTaxCategory'), 'Percent')[1])
-              else f:bdOpt(f:k(f:km(f:km($z, ('SpecifiedLineTradeSettlement', 'SpecifiedSupplyChainTradeSettlement')), 'ApplicableTradeTax'), ('RateApplicablePercent', 'ApplicablePercent'))[1])"/>
-          <tax>
-            <xsl:choose>
-              <xsl:when test="exists($satz)"><taxRate><xsl:value-of select="$satz"/></taxRate></xsl:when>
-              <xsl:otherwise><taxRate nil="true"/></xsl:otherwise>
-            </xsl:choose>
-          </tax>
-        </xsl:if>
+        <!-- Java legt immer ein Produkt an (UBL ohne Item: leeres Produkt) -->
+        <xsl:variable name="satz" select="if ($ubl) then f:bdOpt(f:k(f:km($prodKnoten, 'ClassifiedTaxCategory'), 'Percent')[1])
+            else f:bdOpt(f:k(f:km(f:km($z, ('SpecifiedLineTradeSettlement', 'SpecifiedSupplyChainTradeSettlement')), 'ApplicableTradeTax'), ('RateApplicablePercent', 'ApplicablePercent'))[1])"/>
+        <tax>
+          <xsl:choose>
+            <xsl:when test="exists($satz)"><taxRate><xsl:value-of select="$satz"/></taxRate></xsl:when>
+            <xsl:otherwise><taxRate nil="true"/></xsl:otherwise>
+          </xsl:choose>
+        </tax>
       </amounts>
-      <xsl:if test="$hatProdukt">
-        <xsl:variable name="attr" as="element(a)*">
-          <xsl:for-each select="f:k($prodKnoten, 'ApplicableProductCharacteristic')">
-            <xsl:variable name="key" select="f:k(., 'Description')[1]"/>
-            <xsl:variable name="val" select="f:k(., 'Value')[1]"/>
-            <xsl:if test="exists($key) and exists($val)"><a k="{$key}" v="{$val}"/></xsl:if>
-          </xsl:for-each>
-          <xsl:for-each select="f:km($prodKnoten, 'AdditionalItemProperty')">
-            <xsl:variable name="key" select="f:k(., 'Name')[1]"/>
-            <xsl:variable name="val" select="f:k(., 'Value')[1]"/>
-            <xsl:if test="exists($key) and exists($val)"><a k="{$key}" v="{$val}"/></xsl:if>
-          </xsl:for-each>
-        </xsl:variable>
-        <xsl:variable name="zoll" select="($attr[@k = 'Zolltarifnr.'][last()]/@v, $attr[@k = 'Customs tariff number'][last()]/@v)[1]"/>
-        <xsl:variable name="vk" select="if ($ubl) then f:k(f:km($prodKnoten, 'SellersItemIdentification'), 'ID')[1] else f:k($prodKnoten, 'SellerAssignedID')[1]"/>
-        <xsl:variable name="kk" select="if ($ubl) then f:k(f:km($prodKnoten, 'BuyersItemIdentification'), 'ID')[1] else f:k($prodKnoten, 'BuyerAssignedID')[1]"/>
-        <xsl:variable name="herkunft" select="f:k(f:km($prodKnoten, 'OriginTradeCountry'), 'ID')[1]"/>
-        <masterData>
-          <xsl:call-template name="feld"><xsl:with-param name="n" select="'articleNumber'"/><xsl:with-param name="v" select="$vk ! string(.)"/></xsl:call-template>
-          <xsl:call-template name="feld"><xsl:with-param name="n" select="'customerArticleNumber'"/><xsl:with-param name="v" select="$kk ! string(.)"/></xsl:call-template>
-          <xsl:call-template name="feld"><xsl:with-param name="n" select="'countryOfOrigin'"/><xsl:with-param name="v" select="$herkunft ! string(.)"/></xsl:call-template>
-          <xsl:call-template name="feld"><xsl:with-param name="n" select="'customsTariffNumber'"/><xsl:with-param name="v" select="$zoll ! string(.)"/></xsl:call-template>
-        </masterData>
-        <text>
-          <xsl:call-template name="feld"><xsl:with-param name="n" select="'name'"/><xsl:with-param name="v" select="f:k($prodKnoten, 'Name')[1] ! string(.)"/></xsl:call-template>
-          <xsl:call-template name="feld"><xsl:with-param name="n" select="'text'"/><xsl:with-param name="v" select="f:k($prodKnoten, 'Description')[1] ! string(.)"/></xsl:call-template>
-        </text>
-      </xsl:if>
+      <xsl:variable name="attr" as="element(a)*">
+        <xsl:for-each select="f:k($prodKnoten, 'ApplicableProductCharacteristic')">
+          <xsl:variable name="key" select="f:k(., 'Description')[1]"/>
+          <xsl:variable name="val" select="f:k(., 'Value')[1]"/>
+          <xsl:if test="exists($key) and exists($val)"><a k="{$key}" v="{$val}"/></xsl:if>
+        </xsl:for-each>
+        <xsl:for-each select="f:km($prodKnoten, 'AdditionalItemProperty')">
+          <xsl:variable name="key" select="f:k(., 'Name')[1]"/>
+          <xsl:variable name="val" select="f:k(., 'Value')[1]"/>
+          <xsl:if test="exists($key) and exists($val)"><a k="{$key}" v="{$val}"/></xsl:if>
+        </xsl:for-each>
+      </xsl:variable>
+      <xsl:variable name="zoll" select="($attr[@k = 'Zolltarifnr.'][last()]/@v, $attr[@k = 'Customs tariff number'][last()]/@v)[1]"/>
+      <xsl:variable name="vk" select="if ($ubl) then f:k(f:km($prodKnoten, 'SellersItemIdentification'), 'ID')[1] else f:k($prodKnoten, 'SellerAssignedID')[1]"/>
+      <xsl:variable name="kk" select="if ($ubl) then f:k(f:km($prodKnoten, 'BuyersItemIdentification'), 'ID')[1] else f:k($prodKnoten, 'BuyerAssignedID')[1]"/>
+      <xsl:variable name="herkunft" select="f:k(f:km($prodKnoten, 'OriginTradeCountry'), 'ID')[1]"/>
+      <masterData>
+        <xsl:call-template name="feld"><xsl:with-param name="n" select="'articleNumber'"/><xsl:with-param name="v" select="$vk ! string(.)"/></xsl:call-template>
+        <xsl:call-template name="feld"><xsl:with-param name="n" select="'customerArticleNumber'"/><xsl:with-param name="v" select="$kk ! string(.)"/></xsl:call-template>
+        <xsl:call-template name="feld"><xsl:with-param name="n" select="'countryOfOrigin'"/><xsl:with-param name="v" select="$herkunft ! string(.)"/></xsl:call-template>
+        <xsl:call-template name="feld"><xsl:with-param name="n" select="'customsTariffNumber'"/><xsl:with-param name="v" select="$zoll ! string(.)"/></xsl:call-template>
+      </masterData>
+      <text>
+        <xsl:call-template name="feld"><xsl:with-param name="n" select="'name'"/><xsl:with-param name="v" select="f:k($prodKnoten, 'Name')[1] ! string(.)"/></xsl:call-template>
+        <xsl:call-template name="feld"><xsl:with-param name="n" select="'text'"/><xsl:with-param name="v" select="f:k($prodKnoten, 'Description')[1] ! string(.)"/></xsl:call-template>
+      </text>
       <xsl:choose>
         <xsl:when test="exists($menge)"><quantity><xsl:value-of select="$menge"/></quantity></xsl:when>
         <xsl:otherwise><quantity nil="true"/></xsl:otherwise>
       </xsl:choose>
-      <xsl:if test="$hatProdukt">
-        <unit><xsl:value-of select="if (exists($mengenKnoten/@unitCode) and map:contains($einheiten, $einheitCode)) then $einheiten($einheitCode) else 'St'"
-            xmlns:map="http://www.w3.org/2005/xpath-functions/map"/></unit>
-      </xsl:if>
+      <unit><xsl:value-of select="if (exists($mengenKnoten/@unitCode) and map:contains($einheiten, $einheitCode)) then $einheiten($einheitCode) else 'St'"
+          xmlns:map="http://www.w3.org/2005/xpath-functions/map"/></unit>
     </item>
   </xsl:template>
 
