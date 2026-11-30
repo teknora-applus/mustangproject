@@ -63,6 +63,11 @@ public class APplusInterface {
         }
         
         // 2. E-Rechnung generieren
+        // CUSTOM:AMC/MEB:30.11.2026:V3.0 - mit ---MAPPING2 (Datei oder DEFAULT) ueber das pflegbare
+        // Mapping Zwischenformat -> CII, sonst wie bisher fest im Java-Code.
+        if (conversionKeys != null && conversionKeys.containsKey("MAPPING2")) {
+            return mappeAusgang2(org.mustangproject.intern.format.InternXmlCodec.write(internInvoice), conversionKeys);
+        }
         OutboundInvoiceProcessor processor = new InternToMustangProcessor(internInvoice, conversionKeys);
         processor.process();
         
