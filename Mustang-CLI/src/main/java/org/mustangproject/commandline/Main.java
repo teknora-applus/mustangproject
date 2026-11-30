@@ -402,6 +402,9 @@ public class Main {
 	                case "GENERATE_SIMPLE":
 	                	returnString = APplusActions.handleGenerateSimple(args);
 	                	break;
+	                case "PRUEFE_ZWISCHENFORMAT": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handlePruefeZwischenformat(args);
+	                	break;
 	                case "VALIDATE":
 	                	returnString = APplusActions.handleValidate(args);
 	                	break;

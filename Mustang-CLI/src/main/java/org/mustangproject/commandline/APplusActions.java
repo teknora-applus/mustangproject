@@ -119,6 +119,71 @@ public class APplusActions {
 	    return validator.validate(inputFile.getAbsolutePath());
 	}
 
+	/**
+	 * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Selbstpruefung Zwischenformat V3.
+	 * Ohne Eingabe: verlustfreie Rundreise mit voll befuellten Rechnungen.
+	 * Je --input-xml (mehrfach erlaubt, p2plus-Eingabe): bisheriger Java-Weg -> Zwischenformat
+	 * schreiben/lesen -> Objektvergleich UND Vergleich der erzeugten E-Rechnung (direkt vs. ueber V3).
+	 * Ergebnis als Text; "OK" in jeder Zeile = gleich.
+	 */
+	public static String handlePruefeZwischenformat(String[] args) throws Exception {
+	    Map<String, String> conversionKeys = conversionKeys(args);
+	    StringBuilder out = new StringBuilder();
+	    java.util.List<String> rund = org.mustangproject.intern.format.InternFormatPruefung.pruefeRundreise();
+	    final String nl = System.lineSeparator();
+	    out.append(rund.isEmpty() ? "OK Rundreise voll befuellt (2 Varianten)" : "FEHLER Rundreise:").append(nl);
+	    for (String f : rund) {
+	        out.append("  ").append(f).append(nl);
+	    }
+	    for (int i = 0; i < args.length - 1; i++) {
+	        if (!args[i].equalsIgnoreCase("--input-xml")) {
+	            continue;
+	        }
+	        String datei = args[i + 1];
+	        String content = new String(java.nio.file.Files.readAllBytes(new File(datei).toPath()), "UTF-8");
+	        org.mustangproject.intern.model.InternInvoice direkt =
+	                new org.mustangproject.intern.worker.XMLInvoiceWorkerImpl().processInput(content, conversionKeys);
+	        String v3 = org.mustangproject.intern.format.InternXmlCodec.write(direkt);
+	        org.mustangproject.intern.model.InternInvoice zurueck = org.mustangproject.intern.format.InternXmlCodec.read(v3);
+	        java.util.List<String> diff = org.mustangproject.intern.format.InternDiff.diff(direkt, zurueck);
+	        String xmlDirekt = erzeuge(direkt, conversionKeys);
+	        String xmlV3 = erzeuge(zurueck, conversionKeys);
+	        boolean gleich = diff.isEmpty() && xmlDirekt.equals(xmlV3);
+	        out.append(gleich ? "OK " : "FEHLER ").append(datei)
+	           .append(" (Positionen ").append(direkt.getItems().size()).append(")").append(nl);
+	        for (String d : diff) {
+	            out.append("  ").append(d).append(nl);
+	        }
+	        if (!xmlDirekt.equals(xmlV3)) {
+	            out.append("  E-Rechnung-XML weicht ab").append(nl);
+	        }
+	    }
+	    return out.toString();
+	}
+
+	private static String erzeuge(org.mustangproject.intern.model.InternInvoice inv, Map<String, String> keys) throws Exception {
+	    org.mustangproject.intern.conversion.OutboundInvoiceProcessor p =
+	            new org.mustangproject.intern.conversion.InternToMustangProcessor(inv, keys);
+	    p.process();
+	    return p.getInvoiceXML();
+	}
+
+	private static Map<String, String> conversionKeys(String[] args) {
+	    Map<String, String> keys = new HashMap<String, String>();
+	    for (int i = 0; i < args.length; i++) {
+	        if (args[i].startsWith("---")) {
+	            String key = args[i].substring(3).toUpperCase();
+	            if (i + 1 < args.length && !args[i + 1].startsWith("---")) {
+	                keys.put(key, args[i + 1]);
+	                i++;
+	            } else {
+	                keys.put(key, "");
+	            }
+	        }
+	    }
+	    return keys;
+	}
+
 	public static String handleGenerateSimple(String[] args) throws Exception {
 		String result = null;
 
