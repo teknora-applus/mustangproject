@@ -89,14 +89,56 @@ public final class MappingEngine {
         return meldungen;
     }
 
-    /** Prueft nur, ob das Mapping kompiliert (fuer die Pflegeoberflaeche). Liefert null oder den Fehlertext. */
+    /**
+     * Prueft nur, ob das Mapping kompiliert (fuer die Pflegeoberflaeche). Liefert null oder die Fehler,
+     * je Zeile einer, mit Zeilennummer ("Zeile 12: ...").
+     */
     public static String pruefeKompilierung(String mappingDatei) {
+        List<String> fehler = new ArrayList<>();
         try {
             XsltCompiler c = PROCESSOR.newXsltCompiler();
+            c.setErrorReporter(e -> {
+                if (!e.isWarning()) {
+                    int zeile = e.getLocation() == null ? -1 : e.getLocation().getLineNumber();
+                    fehler.add((zeile > 0 ? "Zeile " + zeile + ": " : "") + e.getMessage());
+                }
+            });
             c.compile(new StreamSource(new File(mappingDatei)));
             return null;
         } catch (SaxonApiException ex) {
-            return ex.getMessage();
+            if (fehler.isEmpty()) {
+                fehler.add(ex.getMessage());
+            }
+            return String.join(System.lineSeparator(), fehler);
+        }
+    }
+
+    /**
+     * Stufe (AUSGANG1, AUSGANG2, EINGANG1) -> Name des Standard-Mappings. Unbekannt = Exception.
+     */
+    public static String standardName(String stufe) {
+        switch (stufe == null ? "" : stufe.trim().toUpperCase()) {
+            case "AUSGANG1": return AUSGANG_1;
+            case "AUSGANG2": return AUSGANG_2;
+            case "EINGANG1": return EINGANG_1;
+            default: throw new IllegalArgumentException("Unbekannte Mapping-Stufe: " + stufe
+                    + " (erlaubt: AUSGANG1, AUSGANG2, EINGANG1)");
+        }
+    }
+
+    /** Stufe -> Konvertierungsschluessel, der das Mapping waehlt (MAPPING1, MAPPING2, EMAPPING1). */
+    public static String schluessel(String stufe) {
+        String n = standardName(stufe);
+        return n.equals(AUSGANG_1) ? "MAPPING1" : n.equals(AUSGANG_2) ? "MAPPING2" : "EMAPPING1";
+    }
+
+    /** Inhalt des mitgelieferten Standard-Mappings (zum Anlegen einer eigenen Kopie). */
+    public static String standardInhalt(String standardName) throws Exception {
+        try (InputStream in = MappingEngine.class.getResourceAsStream("/mapping/" + standardName + ".xslt")) {
+            if (in == null) {
+                throw new IllegalStateException("Standard-Mapping fehlt im Jar: " + standardName);
+            }
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         }
     }
 

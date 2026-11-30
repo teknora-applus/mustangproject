@@ -408,6 +408,15 @@ public class Main {
 	                case "PRUEFE_EINGANG": // CUSTOM:AMC/MEB:30.11.2026:V3.0
 	                	returnString = APplusActions.handlePruefeEingang(args);
 	                	break;
+	                case "MAPPING_STANDARD": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handleMappingStandard(args);
+	                	break;
+	                case "MAPPING_PRUEFEN": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handleMappingPruefen(args);
+	                	break;
+	                case "MAPPING_ANWENDEN": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handleMappingAnwenden(args);
+	                	break;
 	                case "VALIDATE":
 	                	returnString = APplusActions.handleValidate(args);
 	                	break;

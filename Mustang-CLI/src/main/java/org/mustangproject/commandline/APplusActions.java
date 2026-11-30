@@ -319,6 +319,68 @@ public class APplusActions {
 	    return keys;
 	}
 
+	/**
+	 * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Pflegeoberflaeche: Inhalt des mitgelieferten Standard-Mappings.
+	 * {@code --stufe AUSGANG1|AUSGANG2|EINGANG1}
+	 */
+	public static String handleMappingStandard(String[] args) throws Exception {
+	    return org.mustangproject.intern.format.MappingEngine.standardInhalt(
+	            org.mustangproject.intern.format.MappingEngine.standardName(getArgValue(args, "--stufe")));
+	}
+
+	/**
+	 * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Pflegeoberflaeche: kompiliert ein Mapping (XSLT 3.0, Saxon).
+	 * {@code --input-file <xslt>}. Ergebnis: leer = in Ordnung, sonst die Fehler (je Zeile einer).
+	 */
+	public static String handleMappingPruefen(String[] args) throws Exception {
+	    String datei = getArgValue(args, "--input-file");
+	    if (datei == null) {
+	        throw new IllegalArgumentException("--input-file fehlt");
+	    }
+	    String fehler = org.mustangproject.intern.format.MappingEngine.pruefeKompilierung(datei);
+	    return fehler == null ? "" : fehler;
+	}
+
+	/**
+	 * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Pflegeoberflaeche (Testlauf): fuehrt EINE Mapping-Stufe allein aus.
+	 * {@code --stufe AUSGANG1|AUSGANG2|EINGANG1 --input-file <eingabe>} und die Konvertierungsschluessel;
+	 * das Mapping waehlt der Schluessel der Stufe (MAPPING1/MAPPING2/EMAPPING1, fehlt = Standard).
+	 * Eingabe EINGANG1: E-Rechnung (PDF oder XML), sonst XML. Ergebnis: Ausgabe des Mappings.
+	 */
+	public static String handleMappingAnwenden(String[] args) throws Exception {
+	    String stufe = getArgValue(args, "--stufe");
+	    String datei = getArgValue(args, "--input-file");
+	    if (datei == null) {
+	        throw new IllegalArgumentException("--input-file fehlt");
+	    }
+	    String name = org.mustangproject.intern.format.MappingEngine.standardName(stufe);
+	    Map<String, String> keys = conversionKeys(args);
+	    String eingabe;
+	    if (name.equals(org.mustangproject.intern.format.MappingEngine.EINGANG_1)) {
+	        org.mustangproject.ZUGFeRD.ZUGFeRDInvoiceImporter zii = new org.mustangproject.ZUGFeRD.ZUGFeRDInvoiceImporter();
+	        zii.setPDFFilename(new File(datei).getAbsolutePath());
+	        eingabe = zii.getMeta();
+	        if (eingabe == null) {
+	            throw new Exception("Keine E-Rechnungsdaten (CII/UBL) gefunden: " + datei);
+	        }
+	    } else {
+	        eingabe = new String(java.nio.file.Files.readAllBytes(new File(datei).toPath()), java.nio.charset.StandardCharsets.UTF_8);
+	    }
+	    // Wie im Produktivweg: das Zwischenformat geht immer ueber InternXmlCodec (lesen + schreiben). Dabei
+	    // kommen die Vorgabewerte dazu, und ein Ergebnis, das Java nicht lesen kann, faellt schon hier auf.
+	    if (name.equals(org.mustangproject.intern.format.MappingEngine.AUSGANG_2)) {
+	        eingabe = org.mustangproject.intern.format.InternXmlCodec.write(
+	                org.mustangproject.intern.format.InternXmlCodec.read(eingabe));
+	    }
+	    String ergebnis = new org.mustangproject.intern.format.MappingEngine().transformiere(
+	            keys.get(org.mustangproject.intern.format.MappingEngine.schluessel(stufe)), name, eingabe, keys);
+	    if (!name.equals(org.mustangproject.intern.format.MappingEngine.AUSGANG_2)) {
+	        ergebnis = org.mustangproject.intern.format.InternXmlCodec.write(
+	                org.mustangproject.intern.format.InternXmlCodec.read(ergebnis));
+	    }
+	    return ergebnis;
+	}
+
 	public static String handleGenerateSimple(String[] args) throws Exception {
 		String result = null;
 
