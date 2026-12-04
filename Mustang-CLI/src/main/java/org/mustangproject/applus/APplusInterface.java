@@ -41,8 +41,15 @@ public class APplusInterface {
             String tempOutputFile) throws Exception {
         
         // 1. XML-Daten in InternInvoice umwandeln
-        InvoiceInputWorker xmlWorker = new XMLInvoiceWorkerImpl();
-        InternInvoice internInvoice = xmlWorker.processInput(rechnungDetails, conversionKeys);
+        // CUSTOM:AMC/MEB:30.11.2026:V3.0 - mit ---MAPPING1 (Datei oder DEFAULT) ueber das pflegbare
+        // Mapping, sonst wie bisher fest im Java-Code (V2-Verhalten unveraendert).
+        InternInvoice internInvoice;
+        if (conversionKeys != null && conversionKeys.containsKey("MAPPING1")) {
+            internInvoice = mappeAusgang1(rechnungDetails, conversionKeys);
+        } else {
+            InvoiceInputWorker xmlWorker = new XMLInvoiceWorkerImpl();
+            internInvoice = xmlWorker.processInput(rechnungDetails, conversionKeys);
+        }
         
         // Optional: Für Debugging-Zwecke XML ausgeben
         if (tempOutputFile != null) {
@@ -56,6 +63,11 @@ public class APplusInterface {
         }
         
         // 2. E-Rechnung generieren
+        // CUSTOM:AMC/MEB:30.11.2026:V3.0 - mit ---MAPPING2 (Datei oder DEFAULT) ueber das pflegbare
+        // Mapping Zwischenformat -> CII, sonst wie bisher fest im Java-Code.
+        if (conversionKeys != null && conversionKeys.containsKey("MAPPING2")) {
+            return mappeAusgang2(org.mustangproject.intern.format.InternXmlCodec.write(internInvoice), conversionKeys);
+        }
         OutboundInvoiceProcessor processor = new InternToMustangProcessor(internInvoice, conversionKeys);
         processor.process();
         
@@ -63,11 +75,61 @@ public class APplusInterface {
         return processor.getInvoiceXML();
     }
 
+    /**
+     * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Ausgang Schritt 1 per Mapping: APplus-Rechnungsdaten -> Zwischenformat V3.
+     */
+    public static String mappeAusgang1Xml(String rechnungDetails, Map<String, String> conversionKeys) throws Exception {
+        return new org.mustangproject.intern.format.MappingEngine().transformiere(conversionKeys.get("MAPPING1"),
+                org.mustangproject.intern.format.MappingEngine.AUSGANG_1, rechnungDetails, conversionKeys);
+    }
+
+    public static InternInvoice mappeAusgang1(String rechnungDetails, Map<String, String> conversionKeys) throws Exception {
+        return org.mustangproject.intern.format.InternXmlCodec.read(mappeAusgang1Xml(rechnungDetails, conversionKeys));
+    }
+
+    /**
+     * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Ausgang Schritt 2 per Mapping: Zwischenformat V3 -> CII.
+     * Mapping aus ---MAPPING2 (Datei oder DEFAULT).
+     */
+    public static String mappeAusgang2(String zwischenformatXml, Map<String, String> conversionKeys) throws Exception {
+        return new org.mustangproject.intern.format.MappingEngine().transformiere(conversionKeys.get("MAPPING2"),
+                org.mustangproject.intern.format.MappingEngine.AUSGANG_2, zwischenformatXml, conversionKeys);
+    }
+
+    /**
+     * CUSTOM:AMC/MEB:30.11.2026:V3.0 - Eingang Schritt 1 per Mapping: E-Rechnung (CII/UBL) -> Zwischenformat V3.
+     * Mapping aus ---EMAPPING1 (Datei oder DEFAULT).
+     */
+    public static String mappeEingang1Xml(String eRechnungXml, Map<String, String> conversionKeys) throws Exception {
+        return new org.mustangproject.intern.format.MappingEngine().transformiere(conversionKeys.get("EMAPPING1"),
+                org.mustangproject.intern.format.MappingEngine.EINGANG_1, eRechnungXml, conversionKeys);
+    }
+
+    public static InternInvoice mappeEingang1(String eRechnungXml, Map<String, String> conversionKeys) throws Exception {
+        return org.mustangproject.intern.format.InternXmlCodec.read(mappeEingang1Xml(eRechnungXml, conversionKeys));
+    }
+
     public static String generateSimpleInvoice(File file, String outputFormat, String tempOutputFile) throws Exception {
+        return generateSimpleInvoice(file, outputFormat, tempOutputFile, null);
+    }
+
+    /**
+     * CUSTOM:AMC/MEB:30.11.2026:V3.0 - mit ---EMAPPING1 (Datei oder DEFAULT) liest das pflegbare Mapping die
+     * E-Rechnung ins Zwischenformat, sonst wie bisher der Mustang-Import (V2-Verhalten unveraendert).
+     */
+    public static String generateSimpleInvoice(File file, String outputFormat, String tempOutputFile,
+            Map<String, String> conversionKeys) throws Exception {
     	//CUSTOM:AMC/MEB:06.11.2026: Rechenabweichung meldet die Validierung, kein Abbruch beim Einlesen
     	ZUGFeRDInvoiceImporter zii = new ZUGFeRDInvoiceImporter();
     	zii.doIgnoreCalculationErrors();
     	zii.setPDFFilename(file.getAbsolutePath());
+    	if (conversionKeys != null && conversionKeys.containsKey("EMAPPING1")) {
+    		String xml = zii.getMeta();
+    		if (xml == null) {
+    			throw new Exception("Keine E-Rechnungsdaten (CII/UBL) gefunden: " + file.getName());
+    		}
+    		return exportiere(mappeEingang1(xml, conversionKeys), outputFormat);
+    	}
 
 		Invoice invoice = null;
 		invoice = zii.extractInvoice();
@@ -76,13 +138,15 @@ public class APplusInterface {
 	}
     
 	public static String generateSimpleInvoice(Invoice invoice, String outputFormat, String tempOutputFile) throws Exception {
-		String simpleInvoice = null;
-		
 		InboundInvoiceProcessor inboundInvoiceProcessor = InboundInvoiceProcessor.createProcessor(invoice, null);
 		inboundInvoiceProcessor.process();
 		
 		
-		InternInvoice internInvoice = inboundInvoiceProcessor.getInternInvoice();
+		return exportiere(inboundInvoiceProcessor.getInternInvoice(), outputFormat);
+	}
+
+	private static String exportiere(InternInvoice internInvoice, String outputFormat) throws Exception {
+		String simpleInvoice = null;
 		ExportFormat format = null;
 		switch (outputFormat) {
 		case "XML":

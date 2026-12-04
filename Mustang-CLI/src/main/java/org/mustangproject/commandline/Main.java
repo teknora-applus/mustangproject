@@ -57,6 +57,11 @@ import org.mustangproject.ZUGFeRD.ZUGFeRDExporterFromPDFA;
 import org.mustangproject.ZUGFeRD.ZUGFeRDImporter;
 import org.mustangproject.ZUGFeRD.ZUGFeRDVisualizer;
 import org.mustangproject.validator.ZUGFeRDValidator;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdfwriter.compress.CompressParameters;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import org.slf4j.LoggerFactory;
 
 /***
@@ -397,6 +402,21 @@ public class Main {
 	                case "GENERATE_SIMPLE":
 	                	returnString = APplusActions.handleGenerateSimple(args);
 	                	break;
+	                case "PRUEFE_ZWISCHENFORMAT": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handlePruefeZwischenformat(args);
+	                	break;
+	                case "PRUEFE_EINGANG": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handlePruefeEingang(args);
+	                	break;
+	                case "MAPPING_STANDARD": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handleMappingStandard(args);
+	                	break;
+	                case "MAPPING_PRUEFEN": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handleMappingPruefen(args);
+	                	break;
+	                case "MAPPING_ANWENDEN": // CUSTOM:AMC/MEB:30.11.2026:V3.0
+	                	returnString = APplusActions.handleMappingAnwenden(args);
+	                	break;
 	                case "VALIDATE":
 	                	returnString = APplusActions.handleValidate(args);
 	                	break;
@@ -720,6 +740,7 @@ public class Main {
 		 * .loadFromPDFA1("invoice.pdf");
 		 */
 		IZUGFeRDExporter ze = null;
+		String anpQuellPdf = null;
 		try {
 			int zfIntVersion;
 			Profile zfConformanceLevelProfile;
@@ -894,7 +915,11 @@ public class Main {
 				}
 			}
 
-			ze.load(pdfName);
+			// AMC: Annotationen (z.B. Links aus einem Text der Rechnung) ohne Print-Flag machen
+			// die Quell-PDF fuer PDF/A-1 ungueltig (Preflight 5.2.2) -> combine bricht ab.
+			// Flags korrigieren, Links bleiben anklickbar. Ohne Befund bleibt die Datei unberuehrt.
+			anpQuellPdf = anpAnnotationenPdfAKonform(pdfName);
+			ze.load(anpQuellPdf != null ? anpQuellPdf : pdfName);
 			ze.setProducer("Mustang-cli")
 					.setZUGFeRDVersion(zfIntVersion)
 					.setCreator(System.getProperty("user.name")).setProfile(zfConformanceLevelProfile);
@@ -918,10 +943,61 @@ public class Main {
 				LOGGER.error(e.getMessage(), e);
 			}
 			System.err.println(e.getMessage());
+			// AMC: Die CLI endet hier trotzdem mit Exit-Code 0. Damit der Aufrufer (APplus) den
+			// Grund anzeigen kann, steht er zusaetzlich in <out>.error.txt neben der Zieldatei.
+			anpFehlerDateiSchreiben(outName, e);
 		} finally {
 			if ( ze != null ) {
 				ze.close();
 			}
+			if (anpQuellPdf != null) {
+				new File(anpQuellPdf).delete();
+			}
+		}
+	}
+
+	/**
+	 * AMC: Setzt bei allen Annotationen das Print-Flag und loescht Hidden/Invisible/NoView,
+	 * wie PDF/A-1 (ISO 19005-1, 6.5.3) es verlangt. JasperReports/iText 2.1.7 legen Links ohne
+	 * Print-Flag an. Muss nichts geaendert werden, kommt null zurueck und die Quelldatei wird
+	 * unveraendert verwendet. Sonst wird eine Kopie OHNE Kompression (keine XRef-Streams, die
+	 * PDF/A-1 verbietet) geschrieben und ihr Pfad geliefert.
+	 */
+	private static String anpAnnotationenPdfAKonform(String pdfName) throws IOException {
+		try (PDDocument doc = Loader.loadPDF(new File(pdfName))) {
+			int geaendert = 0;
+			for (PDPage page : doc.getPages()) {
+				for (PDAnnotation an : page.getAnnotations()) {
+					if (!an.isPrinted() || an.isHidden() || an.isInvisible() || an.isNoView()) {
+						an.setPrinted(true);
+						an.setHidden(false);
+						an.setInvisible(false);
+						an.setNoView(false);
+						geaendert++;
+					}
+				}
+			}
+			if (geaendert == 0) {
+				return null;
+			}
+			File kopie = File.createTempFile("mustang-annot-", ".pdf");
+			kopie.deleteOnExit();
+			doc.save(kopie, CompressParameters.NO_COMPRESSION);
+			System.out.println("Annotation flags set to PDF/A (print) for " + geaendert + " annotation(s)");
+			return kopie.getAbsolutePath();
+		}
+	}
+
+	/** AMC: Fehlertext fuer den Aufrufer in &lt;outName&gt;.error.txt ablegen (best effort). */
+	private static void anpFehlerDateiSchreiben(String outName, Exception e) {
+		if (outName == null) {
+			return;
+		}
+		try {
+			String text = e.getMessage() != null ? e.getMessage() : e.toString();
+			Files.write(Paths.get(outName + ".error.txt"), text.getBytes(StandardCharsets.UTF_8));
+		} catch (Exception ignore) {
+			// nur Zusatzinfo - der eigentliche Fehler steht bereits im Log
 		}
 	}
 
