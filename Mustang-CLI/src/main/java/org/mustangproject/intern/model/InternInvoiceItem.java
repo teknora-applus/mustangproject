@@ -8,7 +8,7 @@ package org.mustangproject.intern.model;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -234,7 +234,7 @@ public class InternInvoiceItem {
 
     public void addAdditionalData(String key, String value) {
         if (this.additionalData == null) {
-            this.additionalData = new LinkedHashMap<>();
+            this.additionalData = new HashMap<>();
         }
         this.additionalData.put(key, value);
     }
