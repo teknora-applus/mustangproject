@@ -18,7 +18,9 @@ import java.util.Map;
 public class InternInvoiceItem {
     // CUSTOM:TEK/MEB:19.11.2026: optionaler Erweiterungsabschnitt der Cloud-Variante
     // (<zusatz> bzw. <zusatz>/<zeile pos="n">). Fehlt er, aendert sich nichts.
-    private org.w3c.dom.Element extension;
+    // CUSTOM:TEK/MEB:06.12.2026: transient - gehoert nicht ins Zwischenformat (InternXmlCodec/InternDiff
+    // ueberspringen transiente Felder); ohne das brach der Codec bei gesetztem <zusatz> und die Selbstpruefung ab.
+    private transient org.w3c.dom.Element extension;
 
     @com.fasterxml.jackson.annotation.JsonIgnore
     public org.w3c.dom.Element getExtension() {
