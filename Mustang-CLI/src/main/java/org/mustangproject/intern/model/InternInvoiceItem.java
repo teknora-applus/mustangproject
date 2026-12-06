@@ -8,7 +8,9 @@ package org.mustangproject.intern.model;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Rechnungsposition
@@ -47,6 +49,13 @@ public class InternInvoiceItem {
     private BigDecimal materialCostAmount;
     
     private List<InternInvoiceSubItem> subItems;
+
+    // CUSTOM:TEK/MEB:06.12.2026: freie Zusatzdaten je Position (Schluessel/Wert) wie der Kopf
+    // (metadata.additionalData). Traeger fuer eigene Zwischenfelder des pflegbaren Mappings
+    // (items/item/additionalData/entry[@key]); weder die Standard-Mappings noch die Konvertierung
+    // nach Mustang lesen sie. Vorgabe null: ohne Eintraege schreibt der Codec nichts (Ausgabe
+    // byte-gleich zum Stand ohne dieses Feld). Unterpositionen haben es bewusst nicht.
+    private Map<String, String> additionalData;
 
     public InternInvoiceItem() {
         this.amounts = new InternItemAmounts();
@@ -212,5 +221,21 @@ public class InternInvoiceItem {
     
     public void addSubItem(InternInvoiceSubItem subItem) {
         this.subItems.add(subItem);
+    }
+
+    // CUSTOM:TEK/MEB:06.12.2026: Zusatzdaten je Position; null = keine (siehe Feld)
+    public Map<String, String> getAdditionalData() {
+        return additionalData;
+    }
+
+    public void setAdditionalData(Map<String, String> additionalData) {
+        this.additionalData = additionalData;
+    }
+
+    public void addAdditionalData(String key, String value) {
+        if (this.additionalData == null) {
+            this.additionalData = new LinkedHashMap<>();
+        }
+        this.additionalData.put(key, value);
     }
 }
