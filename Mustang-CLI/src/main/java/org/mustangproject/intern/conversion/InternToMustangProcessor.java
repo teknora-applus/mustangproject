@@ -557,6 +557,19 @@ public class InternToMustangProcessor implements OutboundInvoiceProcessor {
         if (eInvoiceData != null) {
             mustangInvoice.setReferenceNumber(eInvoiceData.getRouteId());
         }
+
+        // Verwendungszweck (BT-83) und Lieferbedingung (Incoterm, nur EXTENDED) aus optionalen Span-Feldern
+        Map<String, String> additional = metadata.getAdditionalData();
+        if (additional != null) {
+            String paymentReference = additional.get("PAYMENT_REFERENCE");
+            if (paymentReference != null && !paymentReference.trim().isEmpty()) {
+                mustangInvoice.setPaymentReference(paymentReference.trim());
+            }
+            String deliveryTypeCode = additional.get("DELIVERY_TYPE_CODE");
+            if (deliveryTypeCode != null && !deliveryTypeCode.trim().isEmpty()) {
+                mustangInvoice.setDeliveryTypeCode(deliveryTypeCode.trim());
+            }
+        }
     }
 
     /**

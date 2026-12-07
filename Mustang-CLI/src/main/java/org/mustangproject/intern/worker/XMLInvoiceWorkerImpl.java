@@ -765,8 +765,19 @@ public class XMLInvoiceWorkerImpl implements XMLInvoiceWorker {
         metadata.setOriginalInvoice(getElementValue(rechnungElement, "URRECHNUNG"));
         metadata.setOrderNumber(getElementValue(rechnungElement, "AUFTRAG"));
         metadata.setLanguage(getElementValue(rechnungElement, "SPRACHE"));
+
+        // Optionale Span-Felder: fehlen sie, bleibt die E-Rechnung wie bisher.
+        // ANP_VERWENDUNGSZWECK -> Verwendungszweck (BT-83), ANP_INCOTERM -> Lieferbedingung (nur EXTENDED)
+        String paymentReference = getElementValue(rechnungElement, "ANP_VERWENDUNGSZWECK");
+        if (paymentReference != null) {
+            metadata.addAdditionalData("PAYMENT_REFERENCE", paymentReference);
+        }
+        String deliveryTypeCode = getElementValue(rechnungElement, "ANP_INCOTERM");
+        if (deliveryTypeCode != null) {
+            metadata.addAdditionalData("DELIVERY_TYPE_CODE", deliveryTypeCode);
+        }
     }
-    
+
     /**
      * Extrahiert die Rechnungspositionen aus dem XML und fügt sie zum Invoice-Objekt hinzu
      */
@@ -1077,7 +1088,12 @@ public class XMLInvoiceWorkerImpl implements XMLInvoiceWorker {
         masterData.setBatch(getElementValue(element, "CHARGE"));
         masterData.setCountryOfOrigin(getElementValue(element, "URSPRUNGSLANDISO"));
         if (printCustomsNumber) {
-            masterData.setCustomsTariffNumber(getElementValue(element, "ZOLLTARIFNR"));
+            // ANP_ERECHNUNG_ZOLLTARIFNR: optional im Span ermittelte Zolltarifnummer, sonst ZOLLTARIFNR
+            String customsTariffNumber = getElementValue(element, "ANP_ERECHNUNG_ZOLLTARIFNR");
+            if (customsTariffNumber == null) {
+                customsTariffNumber = getElementValue(element, "ZOLLTARIFNR");
+            }
+            masterData.setCustomsTariffNumber(customsTariffNumber);
         }
         masterData.setEanCode(getElementValue(element, "EANCODE"));
         masterData.setArticleNumber(getElementValue(element, "ARTIKEL"));
