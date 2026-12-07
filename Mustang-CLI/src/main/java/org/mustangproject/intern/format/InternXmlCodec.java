@@ -56,6 +56,9 @@ import org.xml.sax.InputSource;
  * Wahrheitswerte {@code true}/{@code false}.</li>
  * <li>Listen: je Eintrag ein Element {@code <item>}; Maps: {@code <entry key="...">};
  * {@code String[]}: {@code <value>} je Stelle ({@code nil="true"} fuer null).</li>
+ * <li>CUSTOM:TEK/MEB:06.12.2026: freie Zusatzdaten gibt es im Kopf ({@code metadata/additionalData}) und je
+ * Position ({@code items/item/additionalData/entry[@key]}, Vorgabe null = kein Element), nicht bei
+ * Unterpositionen; beide laufen als Map ohne eigenen Code durch diesen Codec.</li>
  * </ul></p>
  */
 public final class InternXmlCodec {
