@@ -1039,14 +1039,24 @@ public class Main {
 		String grund = null;
 		try (InputStream in = Files.newInputStream(Paths.get(outName));
 				org.verapdf.pdfa.PDFAParser parser = org.verapdf.pdfa.Foundries.defaultInstance().createParser(in)) {
-			org.verapdf.pdfa.flavours.PDFAFlavour flavour = parser.getFlavour();
-			if (flavour.getPart().getPartNumber() != 3) {
-				grund = "keine PDF/A-3-Kennung (" + flavour.getId() + ")";
+			// getFlavour() liefert nur den ersten Eintrag; traegt die Datei mehrere Kennungen
+			// (z.B. zusaetzlich PDF/UA), gezielt die PDF/A-3-Kennung nehmen.
+			org.verapdf.pdfa.flavours.PDFAFlavour flavour = null;
+			for (org.verapdf.pdfa.flavours.PDFAFlavour f : parser.getFlavours()) {
+				if (f.getPart().getPartNumber() == 3) {
+					flavour = f;
+					break;
+				}
+			}
+			if (flavour == null) {
+				grund = "keine PDF/A-3-Kennung (" + parser.getFlavour().getId() + ")";
 			} else {
 				try (org.verapdf.pdfa.PDFAValidator validator = org.verapdf.pdfa.Foundries.defaultInstance()
 						.createValidator(flavour, false)) {
 					org.verapdf.pdfa.results.ValidationResult result = validator.validate(parser);
-					if (!result.isCompliant()) {
+					if (result.getJobEndStatus() != org.verapdf.processor.reports.enums.JobEndStatus.NORMAL) {
+						grund = "Pruefung nicht vollstaendig: " + result.getJobEndStatus();
+					} else if (!result.isCompliant()) {
 						StringBuilder sb = new StringBuilder();
 						java.util.Set<String> gesehen = new java.util.LinkedHashSet<>();
 						for (org.verapdf.pdfa.results.TestAssertion ta : result.getTestAssertions()) {
@@ -1060,7 +1070,8 @@ public class Main {
 					}
 				}
 			}
-		} catch (Exception e) {
+		} catch (Throwable e) {
+			// auch Error (z.B. OutOfMemory in veraPDF): ungepruefte Datei darf nicht liegen bleiben
 			grund = "Pruefung nicht moeglich: " + e;
 		}
 		if (grund != null) {
