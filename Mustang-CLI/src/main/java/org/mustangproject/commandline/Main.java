@@ -741,6 +741,7 @@ public class Main {
 		 */
 		IZUGFeRDExporter ze = null;
 		String anpQuellPdf = null;
+		boolean anpOhnePdfA = false;
 		try {
 			int zfIntVersion;
 			Profile zfConformanceLevelProfile;
@@ -898,9 +899,22 @@ public class Main {
 					// so even if someone correctly requested factur-x 1 internally we call it
 					// zugferd 2 :-(
 				}
-				ze = new ZUGFeRDExporterFromPDFA();
-				if (ignoreInputErrors) {
-					((ZUGFeRDExporterFromPDFA) ze).ignorePDFAErrors();
+				// AMC V2.11: Eine Quell-PDF OHNE PDF/A-Kennung (z.B. JasperReports 6.0 + iText 5.5.0,
+				// dort stuerzt der PDF/A-Export ab) wurde bisher mit "PDF-A version not supported"
+				// abgelehnt. Jetzt hebt der A1-Exporter sie auf PDF/A-3 an (ergaenzt nur Kennung,
+				// OutputIntent und XML-Anhang) und das Ergebnis wird danach mit veraPDF geprueft.
+				// Eine PDF MIT PDF/A-Kennung laeuft unveraendert ueber den bisherigen Weg.
+				if (anpPdfAPart(pdfName) == 0) {
+					anpOhnePdfA = true;
+					ZUGFeRDExporterFromA1 anpA1 = new ZUGFeRDExporterFromA1();
+					anpA1.ignorePDFAErrors();
+					ze = anpA1;
+					System.out.println("Source PDF has no PDF/A marker: raising to PDF/A-3, result is checked");
+				} else {
+					ze = new ZUGFeRDExporterFromPDFA();
+					if (ignoreInputErrors) {
+						((ZUGFeRDExporterFromPDFA) ze).ignorePDFAErrors();
+					}
 				}
 			}
 
@@ -936,6 +950,11 @@ public class Main {
 			ze.setXML(Files.readAllBytes(Paths.get(xmlName)));
 
 			ze.export(outName);
+			if (anpOhnePdfA) {
+				ze.close();
+				ze = null;
+				anpErgebnisPdfA3Pruefen(outName);
+			}
 			System.out.println("Written to " + outName);
 
 		} catch (Exception e) {
@@ -985,6 +1004,69 @@ public class Main {
 			doc.save(kopie, CompressParameters.NO_COMPRESSION);
 			System.out.println("Annotation flags set to PDF/A (print) for " + geaendert + " annotation(s)");
 			return kopie.getAbsolutePath();
+		}
+	}
+
+	/**
+	 * AMC V2.11: PDF/A-Teil aus dem XMP der Quell-PDF, 0 = keine Kennung. Gleiche Logik wie
+	 * ZUGFeRDExporterFromPDFA.getPDFAVersion, damit genau die Dateien den neuen Weg nehmen,
+	 * die bisher mit "PDF-A version not supported" abgelehnt wurden.
+	 */
+	private static int anpPdfAPart(String pdfName) throws IOException {
+		try (PDDocument doc = Loader.loadPDF(new File(pdfName))) {
+			org.apache.pdfbox.pdmodel.common.PDMetadata metadata = doc.getDocumentCatalog().getMetadata();
+			if (metadata == null) {
+				return 0;
+			}
+			try (InputStream in = metadata.createInputStream()) {
+				org.apache.xmpbox.xml.DomXmpParser xmpParser = new org.apache.xmpbox.xml.DomXmpParser();
+				xmpParser.setStrictParsing(false);
+				org.apache.xmpbox.schema.PDFAIdentificationSchema schema = xmpParser.parse(in).getPDFAIdentificationSchema();
+				return schema != null && schema.getPart() != null ? schema.getPart() : 0;
+			} catch (org.apache.xmpbox.xml.XmpParsingException e) {
+				return 0;
+			}
+		}
+	}
+
+	/**
+	 * AMC V2.11: Prueft die fertige Datei mit veraPDF gegen PDF/A-3. Ist sie nicht konform
+	 * (typisch: eine Schrift der Quell-PDF ist nicht eingebettet), wird sie geloescht und der
+	 * Grund gemeldet - eine ungueltige E-Rechnung darf nicht ausgeliefert werden.
+	 */
+	private static void anpErgebnisPdfA3Pruefen(String outName) throws Exception {
+		org.verapdf.gf.foundry.VeraGreenfieldFoundryProvider.initialise();
+		String grund = null;
+		try (InputStream in = Files.newInputStream(Paths.get(outName));
+				org.verapdf.pdfa.PDFAParser parser = org.verapdf.pdfa.Foundries.defaultInstance().createParser(in)) {
+			org.verapdf.pdfa.flavours.PDFAFlavour flavour = parser.getFlavour();
+			if (flavour.getPart().getPartNumber() != 3) {
+				grund = "keine PDF/A-3-Kennung (" + flavour.getId() + ")";
+			} else {
+				try (org.verapdf.pdfa.PDFAValidator validator = org.verapdf.pdfa.Foundries.defaultInstance()
+						.createValidator(flavour, false)) {
+					org.verapdf.pdfa.results.ValidationResult result = validator.validate(parser);
+					if (!result.isCompliant()) {
+						StringBuilder sb = new StringBuilder();
+						java.util.Set<String> gesehen = new java.util.LinkedHashSet<>();
+						for (org.verapdf.pdfa.results.TestAssertion ta : result.getTestAssertions()) {
+							if (ta.getStatus() == org.verapdf.pdfa.results.TestAssertion.Status.FAILED
+									&& gesehen.add(ta.getRuleId().getClause() + "/" + ta.getRuleId().getTestNumber())
+									&& gesehen.size() <= 3) {
+								sb.append(" [").append(ta.getRuleId().getClause()).append("] ").append(ta.getMessage());
+							}
+						}
+						grund = "Regelverstoss:" + sb;
+					}
+				}
+			}
+		} catch (Exception e) {
+			grund = "Pruefung nicht moeglich: " + e;
+		}
+		if (grund != null) {
+			Files.deleteIfExists(Paths.get(outName));
+			throw new Exception("Source PDF has no PDF/A marker and the result is not valid PDF/A-3 "
+					+ "(usually a font is not embedded in the source PDF). " + grund);
 		}
 	}
 
