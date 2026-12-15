@@ -742,6 +742,7 @@ public class Main {
 		IZUGFeRDExporter ze = null;
 		String anpQuellPdf = null;
 		boolean anpOhnePdfA = false;
+		File anpSchriftPdf = null;
 		try {
 			int zfIntVersion;
 			Profile zfConformanceLevelProfile;
@@ -932,6 +933,18 @@ public class Main {
 			// AMC: Annotationen (z.B. Links aus einem Text der Rechnung) ohne Print-Flag machen
 			// die Quell-PDF fuer PDF/A-1 ungueltig (Preflight 5.2.2) -> combine bricht ab.
 			// Flags korrigieren, Links bleiben anklickbar. Ohne Befund bleibt die Datei unberuehrt.
+			// AMC V2.11: Nicht eingebettete Standardschriften (z.B. Helvetica aus einem Textfeld ohne
+			// Schriftangabe) bei einer Quell-PDF ohne PDF/A-Kennung durch die massgleiche
+			// Liberation-Schrift ersetzen, sonst lehnt die Ergebnispruefung die Datei ab.
+			if (anpOhnePdfA) {
+				byte[] anpMitSchriften = PdfFontEmbedder.embedStandardFonts(new File(pdfName));
+				if (anpMitSchriften != null) {
+					anpSchriftPdf = File.createTempFile("mustang-fonts-", ".pdf");
+					Files.write(anpSchriftPdf.toPath(), anpMitSchriften);
+					pdfName = anpSchriftPdf.getAbsolutePath();
+					System.out.println("Standard fonts of source PDF embedded");
+				}
+			}
 			anpQuellPdf = anpAnnotationenPdfAKonform(pdfName);
 			ze.load(anpQuellPdf != null ? anpQuellPdf : pdfName);
 			ze.setProducer("Mustang-cli")
@@ -971,6 +984,9 @@ public class Main {
 			}
 			if (anpQuellPdf != null) {
 				new File(anpQuellPdf).delete();
+			}
+			if (anpSchriftPdf != null) {
+				anpSchriftPdf.delete();
 			}
 		}
 	}
