@@ -597,6 +597,8 @@ public class XMLInvoiceWorkerImpl implements XMLInvoiceWorker {
         eInvoiceData.setRouteId(getElementValue(rechnungElement, "LEITWEGID"));
         eInvoiceData.setDispatchMethod(getElementValue(rechnungElement, "EINVOICE_DISPATCH"));
         eInvoiceData.setInterfaceType(getElementValue(rechnungElement, "EINVOICE_INTERFACE"));
+        // ab Span V2.12: Rueckfall fuer BT-10 (FIRMA.LIEFERANTENNR der Rechnungsadresse)
+        eInvoiceData.setSupplierNumberAtCustomer(getElementValue(rechnungElement, "ANP_KAEUFERREFERENZ"));
     }
     
     /**
@@ -1127,6 +1129,9 @@ public class XMLInvoiceWorkerImpl implements XMLInvoiceWorker {
         references.setOrder(getElementValue(element, "AUFTRAG"));
         references.setOrderPosition(getElementValue(element, "AUFTRAGPOS"));
         references.setDeliveryNote(getElementValue(element, "LIEFERSCHEIN"));
+        // ab Span V2.12: Bestellnummer/-position des Kunden je Position
+        references.setCustomerOrderNumber(getElementValue(element, "ANP_BESTELLNR"));
+        references.setCustomerOrderPosition(getElementValue(element, "ANP_IHREBESTELLUNGPOS"));
     }
     
     /**

@@ -37,4 +37,14 @@ public class InternEInvoiceData {
     public void setInterfaceType(String interfaceType) {
         this.interfaceType = interfaceType;
     }
+
+    private String supplierNumberAtCustomer;
+
+    public String getSupplierNumberAtCustomer() {
+        return supplierNumberAtCustomer;
+    }
+
+    public void setSupplierNumberAtCustomer(String supplierNumberAtCustomer) {
+        this.supplierNumberAtCustomer = supplierNumberAtCustomer;
+    }
 }

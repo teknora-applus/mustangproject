@@ -555,7 +555,13 @@ public class InternToMustangProcessor implements OutboundInvoiceProcessor {
         // E-Rechnungsdaten
         InternEInvoiceData eInvoiceData = internInvoice.getEInvoiceData();
         if (eInvoiceData != null) {
-            mustangInvoice.setReferenceNumber(eInvoiceData.getRouteId());
+            // BT-10: Leitweg-ID; fehlt sie, ausser bei XRechnung unsere Lieferantennummer beim Kunden.
+            // Bei XRechnung kein Rueckfall: eine fehlende Leitweg-ID soll in der Validierung auffallen.
+            String buyerReference = eInvoiceData.getRouteId();
+            if (isBlank(buyerReference) && !"X".equals(applusEinterface)) {
+                buyerReference = eInvoiceData.getSupplierNumberAtCustomer();
+            }
+            mustangInvoice.setReferenceNumber(buyerReference);
         }
     }
 
@@ -777,6 +783,10 @@ public class InternToMustangProcessor implements OutboundInvoiceProcessor {
         } catch (NumberFormatException e) {
             return "";
         }
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
     }
 
     private void extractDespatchAdvice(Invoice mustangInvoice) {
@@ -1465,8 +1475,21 @@ public class InternToMustangProcessor implements OutboundInvoiceProcessor {
                 item.setTax(tax);
             }
             // BT-132: frueher item.addReferencedLineID(..), seit upstream 2.24.1 ueber ReferencedDocument.
-            item.setBuyerOrderReferencedDocument(
-                new ReferencedDocument().setLineID(internItem.getReferences().getOrderPosition()));
+            // Position der Kundenbestellung (AUFTRAGPOS.IHREBESTELLUNGPOS), sonst wie bisher AUFTRAGPOS.
+            InternItemReferences refs = internItem.getReferences();
+            String orderLine = !isBlank(refs.getCustomerOrderPosition())
+                    ? refs.getCustomerOrderPosition() : refs.getOrderPosition();
+            ReferencedDocument buyerOrder = new ReferencedDocument().setLineID(orderLine);
+            // Bestellnummer und Lieferschein je Position gibt es nur in ZUGFeRD EXTENDED
+            if ("Z".equals(applusEinterface)) {
+                if (!isBlank(refs.getCustomerOrderNumber())) {
+                    buyerOrder.setIssuerAssignedID(refs.getCustomerOrderNumber());
+                }
+                if (!isBlank(refs.getDeliveryNote())) {
+                    item.setDeliveryNoteReferencedDocument(new ReferencedDocument(refs.getDeliveryNote().trim()));
+                }
+            }
+            item.setBuyerOrderReferencedDocument(buyerOrder);
             
             // Position zur Liste hinzufügen
             items.add(item);

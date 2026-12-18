@@ -98,4 +98,23 @@ public class InternItemReferences {
     public void setDeliveryNote(String deliveryNote) {
         this.deliveryNote = deliveryNote;
     }
+
+    private String customerOrderNumber;
+    private String customerOrderPosition;
+
+    public String getCustomerOrderNumber() {
+        return customerOrderNumber;
+    }
+
+    public void setCustomerOrderNumber(String customerOrderNumber) {
+        this.customerOrderNumber = customerOrderNumber;
+    }
+
+    public String getCustomerOrderPosition() {
+        return customerOrderPosition;
+    }
+
+    public void setCustomerOrderPosition(String customerOrderPosition) {
+        this.customerOrderPosition = customerOrderPosition;
+    }
 }
